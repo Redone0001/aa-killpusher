@@ -27,6 +27,8 @@ def test_list_uses_sde_and_is_private(client, pilot, make_character, make_mail):
     assert "Rifter" in body and "Jita" in body
     assert mail.esi_url in body
     assert "987654321" not in body
+    assert 'href="/killpusher/"' in body  # AA sidebar menu hook
+    assert "killpusher/killpusher.css" in body
     assert "killpusher/killpusher.js" in body
     assert "no-store" in response.headers["Cache-Control"]
 

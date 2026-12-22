@@ -205,7 +205,7 @@ def test_positive_ledger_survives_cleanup(pilot, make_mail):
     assert Submission.objects.get(pk=mail.pk).state == "submitted"
 
 
-def test_known_aa_name_needs_no_lookup(pilot, make_mail):
+def test_known_aa_name_needs_no_lookup(client, pilot, make_mail):
     from allianceauth.eveonline.models import EveCorporationInfo
 
     mail = old_mail(pilot, make_mail)
@@ -217,6 +217,11 @@ def test_known_aa_name_needs_no_lookup(pilot, make_mail):
         corporation_ticker="KNOWN",
         member_count=1,
     )
+    # Both the page and the worker must use EVE IDs even when AA has separate PKs.
+    client.force_login(pilot[0])
+    row = client.get(reverse("killpusher:index")).context["rows"][0]
+    assert row["victim"] == "Pilot 1"
+    assert row["corporation"] == "Known Corp"
     with patch("killpusher.enrichment.EsiClient.names") as lookup:
         resolve_names()
         lookup.assert_not_called()

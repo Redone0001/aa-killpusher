@@ -1,9 +1,34 @@
 # AA Killmail Pusher
 
-An Alliance Auth **5.x (5.4 or newer)** module for deliberately publishing character killmails
+An Alliance Auth module for deliberately publishing character killmails
 to zKillboard. Based on the integration pattern in
 [allianceauth_example](https://github.com/ErikKalkoken/allianceauth_example),
 with modern AA/Django hooks and templates.
+
+## AA 6 integration build · 0.1.9a1
+
+This prerelease accepts `allianceauth>=5.4,<7`. Pin `allianceauth==6.0.0a2`
+explicitly when preparing the AA 6 test environment. The version range alone
+can select a stable AA 5 release. The previous tag, `v0.1.8`, requires AA 5.
+
+| Tested AA | Django | Python supported by AA and the tested SDE versions |
+| --- | --- | --- |
+| 5.6.0 | 5.2.20 | 3.10–3.14 |
+| 5.7.1 | 5.2.20 | 3.12–3.14 |
+| 6.0.0a2 | 6.1.4 | 3.12–3.14 |
+
+These checks used Python 3.14, django-esi 10.2.0 and Celery 5.7.0. AA 6
+allows Python 3.15, but the tested SDE packages require Python below 3.15.
+AA selects the Django and Beat packages. Killpusher retains
+`django-esi>=9.10,<11` for AA 5.4 compatibility. All three AA versions
+in the table require django-esi 10 or later.
+
+No new Killpusher migration, ESI scope or Beat entry is needed. AA migrates
+the character referenced by `CharacterOwnership`. Killpusher keeps the
+ownership reference and the original EVE IDs. Follow AA's database backup
+and integrity checks before upgrading. Existing five-minute polls work with
+both `killpusher` and `killpusher.apps.KillpusherConfig` in `INSTALLED_APPS`.
+Temporary SSO refresh failures keep the token for a later poll.
 
 ## What users get
 
@@ -37,32 +62,14 @@ imported mails are visible to the user.
 
 ## SDE compatibility
 
-Version 0.1.8 allows `django-eveonline-sde>=0.2,<3`, including both **0.2.0**
-and **2.0.0**. No Killpusher logic or database migration changes are needed:
-the module still uses `ItemType` and `SolarSystem` IDs and translated names.
+Killpusher accepts `django-eveonline-sde>=0.2,<3`. Each AA version above
+was tested with SDE 0.2.0, 1.0.0 and 2.0.0. The tests import ship and system
+names from small fixtures, check English and German rendering and verify
+numeric fallbacks. Only SDE 2.0.0 supports the REST fixtures.
 
-The test suite passes with SDE 0.2.0 and 2.0.0 on Python 3.11, using both
-AA 5.4 / Django-ESI 9.10 and AA 5.5 / Django-ESI 10. Tests cover names imported
-from SDE files, English/German rendering, and numeric fallbacks for missing
-entries. REST-format tests run only on SDE versions that support REST imports.
-Tests use SQLite and mocked HTTP; live SSO, MariaDB, and a full live SDE reload
-still need staging validation.
-
-Pin the SDE version explicitly when installing or upgrading. To retain 0.2.0:
-
-```sh
-python -m pip install --upgrade 'git+https://github.com/Redone0001/aa-killpusher.git@v0.1.8' 'django-eveonline-sde==0.2.0'
-```
-
-To use exactly 2.0.0:
-
-```sh
-python -m pip install --upgrade 'git+https://github.com/Redone0001/aa-killpusher.git@v0.1.8' 'django-eveonline-sde==2.0.0'
-```
-
-Other installed apps must also accept the chosen SDE version. Updating Killpusher
-does not remove their dependency conflicts; require a clean `python -m pip check`
-before continuing the deployment.
+Pin the SDE version shared by your AA apps. SDE 0.2.0 and 1.0.0 require
+`django-modeltranslation==0.19.17`. You can keep an existing compatible SDE
+installation while testing Killpusher.
 
 SDE 2.0.0 requires Python 3.10–3.14, Django 5.2+, and newer provider dependencies,
 including `django-modeltranslation>=0.20.6,<0.21`. Follow its
@@ -96,59 +103,35 @@ Restart the web process, Celery workers, and Beat after deployment. To roll back
 an SDE migration or reload, restore both the saved package set and its matching
 database backup; reinstalling an older package alone does not restore the data.
 
-## AA 5.5 compatibility
+## Installation or upgrade
 
-Since version 0.1.7, the module allows AA `>=5.4,<6` and Django-ESI `>=9.10,<11`.
-The AA version range permits releases below 6; verification so far covers AA 5.4 and 5.5.
-AA 5.5 requires Django-ESI 10; older Killmail Pusher versions capped it below 10
-and capped AA below 5.5. No module logic or database migration changes are needed.
-See the [AA 5.5 release notes](https://gitlab.com/allianceauth/allianceauth/-/releases/v5.5.0).
-
-Verified against AA 5.5.0, Django-ESI 10.0.0, Django 5.2.18,
-and Celery 5.6.3 on Python 3.11, plus the AA 5.4 environment.
-Django system checks and migration checks passed. Tests use SQLite and mocked
-HTTP; live SSO and MariaDB were not tested.
-
-When upgrading AA and this module together, resolve both in the same pip command:
+For an existing test environment with AA, django-esi, SDE and requests
+already installed, set `KILLPUSHER_REV` to the full commit SHA from
+`codex/aa-v6-integration`. This installs only the plugin and checks the
+environment for missing or incompatible dependencies.
 
 ```sh
-python -m pip install --upgrade 'allianceauth>=5.5,<6' 'git+https://github.com/Redone0001/aa-killpusher.git@v0.1.8'
+python -m pip install --no-deps "git+https://github.com/Redone0001/aa-killpusher.git@${KILLPUSHER_REV:?}"
 python -m pip check
-python manage.py migrate
-python manage.py collectstatic --noinput
-python manage.py check
 ```
 
-Follow AA's upgrade procedure for your deployment and restart its web process,
-Celery workers, and Beat. Other installed apps must also support AA 5.5.
-
-## Installation on AA 5.x (5.4 or newer)
-
-Repository: [Redone0001/aa-killpusher](https://github.com/Redone0001/aa-killpusher).
-
-Python 3.10+ is required. Run the installation inside the same Python virtual
-environment/container as AA. Clone using a GitHub account with repository access:
+To install from a checkout in the same Python environment as AA, use
+a GitHub account with repository access and the same commit SHA.
 
 ```sh
 gh auth login --hostname github.com
 gh repo clone Redone0001/aa-killpusher
 cd aa-killpusher
-git checkout v0.1.8
+git checkout "${KILLPUSHER_REV:?}"
 python -m pip install .
 ```
 
 GitHub authentication is needed for a private repository. Do not place access
-tokens in install URLs, shell history, or settings files. If the repository is
-public, you can instead install the tagged version directly:
+tokens in install URLs, shell history, or settings files. Alternatively, install
+a built wheel.
 
 ```sh
-python -m pip install 'git+https://github.com/Redone0001/aa-killpusher.git@v0.1.8'
-```
-
-Alternatively, install a built wheel:
-
-```sh
-pip install /path/to/aa_killpusher-0.1.8-py3-none-any.whl
+python -m pip install /path/to/aa_killpusher-0.1.9a1-py3-none-any.whl
 ```
 
 The package is not published on PyPI. The wheel is generated under `dist/` when
@@ -165,7 +148,7 @@ Add to your AA `local.py`:
 ```python
 from celery.schedules import crontab
 
-INSTALLED_APPS += ["killpusher.apps.KillpusherConfig"]
+INSTALLED_APPS += ["killpusher"]
 
 CELERYBEAT_SCHEDULE["Killmail Pusher :: Import and cleanup"] = {
     "task": "killpusher.tasks.poll_killmails",
@@ -179,16 +162,7 @@ module-specific contact setting is required. AA retains responsibility for
 validating its central settings. Existing `KILLPUSHER_USER_AGENT` overrides
 remain supported, but can be removed to use the shared AA configuration.
 
-To upgrade an existing installation:
-
-```sh
-python -m pip install --upgrade 'git+https://github.com/Redone0001/aa-killpusher.git@v0.1.8'
-python manage.py migrate
-python manage.py check
-python manage.py collectstatic --noinput
-```
-
-Restart AA's web process and Celery workers after upgrading. Upgrading from before 0.1.3
+Upgrading from before 0.1.3
 requires migration `0002`, which adds cached victim names and background lookup
 timing fields. No additional Killpusher Beat schedule or ESI scope is needed. Existing
 seven-day killmails are checked and enriched by the existing polling schedule.
@@ -201,7 +175,7 @@ ownership hash, and include the killmail scope. Newly connected characters get a
 import task after the database transaction commits. Existing connections and CCP
 cooldowns are preserved. This action is limited to once per minute. Missing scopes
 or revoked tokens require **Connect a character**. Disconnecting remains effective
-until you explicitly connect or import again. No new Killpusher migration is needed for 0.1.8.
+until you explicitly connect or import again.
 
 There is no separate OAuth client or callback to configure. Each user consents
 to the scope through the module's **Connect a character** button; it is not
@@ -363,7 +337,10 @@ real killmails. AA's database driver dependencies may require system libraries
 on a development machine; the local SQLite test environment can omit
 `mysqlclient` without changing the production dependency declaration.
 
-Live SSO, the production MySQL/MariaDB locking behavior, and scheduled Celery
-execution still need a staging check in your AA deployment before rollout.
+Integration checks also upgraded seeded SQLite databases from AA 5.6.0 and
+5.7.1 with Killpusher 0.1.8 to AA 6.0.0a2. AA's Beat scheduler dispatched
+the poll to a local Celery worker using the in-memory broker and mocked HTTP.
+Live SSO, a full SDE reload, MySQL/MariaDB locking and production broker
+behavior still need staging validation.
 The shipped tests cover the global claim behavior but do not replace a
 multi-worker production-database concurrency test.

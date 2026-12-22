@@ -7,6 +7,7 @@ from email.utils import parsedate_to_datetime
 import requests
 from django.core.cache import cache
 from django.utils import timezone
+from esi.errors import IncompleteResponseError
 
 from .conf import user_agent
 
@@ -53,7 +54,11 @@ class EsiClient:
         request_headers = headers()
         request_headers["X-Compatibility-Date"] = "2026-09-27"
         if authenticated:
-            request_headers["Authorization"] = f"Bearer {self.token.valid_access_token()}"
+            try:
+                request_headers["Authorization"] = f"Bearer {self.token.valid_access_token()}"
+            except IncompleteResponseError:
+                # Includes django-esi 10's SSOUnavailableError. Keep the token.
+                raise RemoteError("EVE SSO unavailable. Import will retry.") from None
         try:
             response = requests.request(
                 method,

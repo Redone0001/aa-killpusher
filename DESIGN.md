@@ -117,12 +117,13 @@ from posting the copied URL elsewhere.
 
 1. Minimal fields only.
 2. Detail retention: seven days.
-3. Alliance Auth >=5.4,<6 (since version 0.1.7). Verified on AA 5.4–5.5 with django-esi 9.10.0 and 10.0.0;
-   AA 5.5 requires django-esi 10. Version 0.1.6 widens dependency bounds.
+3. Alliance Auth `>=5.4,<7` for the 0.1.9a1 integration build. AA 6 makes EVE
+   IDs primary keys. Use `pk` for local references and the explicit character,
+   corporation and alliance IDs for ESI and killmail data.
 4. Friendly comparison: the user's AA main character's current alliance versus
    the victim's recorded alliance in the killmail.
-5. Django EVE SDE >=0.2,<3 (since version 0.1.8). SDE 0.2.0 and 2.0.0 are
-   verified with AA 5.4–5.5. Killpusher stores numeric SDE IDs without foreign
+5. Django EVE SDE `>=0.2,<3` (since version 0.1.8). See README.md for the
+   tested combinations. Killpusher stores numeric SDE IDs without foreign
    keys; upgrading SDE does not require a Killpusher migration. The shared SDE
    provider's own migrations and reload procedure still apply.
 

@@ -3,15 +3,19 @@ from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
+from celery import current_app
+from celery.schedules import crontab
+from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
-from esi.errors import TokenInvalidError
+from django.utils.module_loading import import_string
+from esi.errors import IncompleteResponseError, TokenInvalidError
 
 from killpusher import posting
 from killpusher.clients import EsiClient, RemoteError
 from killpusher.models import CharacterKillmail, Killmail, Submission, TrackedCharacter
 from killpusher.sync import store_detail, sync_character
-from killpusher.tasks import cleanup, poll_killmails
+from killpusher.tasks import cleanup
 
 pytestmark = pytest.mark.django_db
 
@@ -138,6 +142,21 @@ def test_revoked_token_releases_lock_and_requires_reconnect(pilot):
     assert "Reconnect" in tracked.error
 
 
+def test_sso_refresh_outage_keeps_token_for_next_poll(pilot, requests_mock):
+    _, tracked = pilot
+    token = tracked.token
+    token.created = timezone.now() - timedelta(days=1)
+    token.save(update_fields=["created"])
+    with patch("esi.models.Token.refresh", side_effect=IncompleteResponseError("private response")):
+        sync_character(tracked.pk)
+    tracked.refresh_from_db()
+    assert tracked.token_id == token.pk
+    assert tracked.sync_lock is None and tracked.lock_until is None
+    assert tracked.next_poll > timezone.now()
+    assert "retry" in tracked.error and "private response" not in tracked.error
+    assert not requests_mock.called
+
+
 def test_rate_limit_schedules_later_without_erasing_token(pilot, requests_mock):
     _, tracked = pilot
     url = f"https://esi.evetech.net/characters/{tracked.ownership.character.character_id}/killmails/recent"
@@ -196,11 +215,19 @@ def test_cleanup_keeps_durable_deduplication(pilot, make_mail):
 
 def test_scheduled_task_enqueues_authorized_characters(pilot):
     _, tracked = pilot
+    scheduler = import_string(settings.CELERYBEAT_SCHEDULER)
+    entry = scheduler.Entry.from_entry(
+        "Killmail Pusher :: Import and cleanup",
+        app=current_app,
+        task="killpusher.tasks.poll_killmails",
+        schedule=crontab(minute="*/5"),
+    )
+    assert entry.schedule.minute == set(range(0, 60, 5))
     with (
         patch("killpusher.tasks.fetch_character.apply_async") as enqueue,
         patch("killpusher.tasks.enrich_killmails.apply_async") as enrich,
     ):
-        poll_killmails()
+        current_app.tasks[entry.task].apply(throw=True)
         enqueue.assert_called_once_with(args=[tracked.pk], expires=300)
         enrich.assert_called_once_with(expires=300)
 

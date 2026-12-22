@@ -1,3 +1,7 @@
+import subprocess
+import sys
+from pathlib import Path
+
 from django.core.checks import run_checks
 from django.test import override_settings
 
@@ -48,3 +52,23 @@ def test_values_are_safe_for_http_headers():
 
 def test_no_module_user_agent_system_check(db):
     assert not any(issue.id.startswith("killpusher.") for issue in run_checks())
+
+
+def test_worker_registers_poll_without_importing_views():
+    # A fresh worker hasn't imported our views or the tasks used by other tests.
+    worker = """
+import os
+os.environ["DJANGO_SETTINGS_MODULE"] = "tests.settings"
+import django
+from celery import current_app
+from django.conf import settings
+
+apps = settings.INSTALLED_APPS
+apps[apps.index("killpusher")] = "killpusher.apps.KillpusherConfig"
+django.setup()
+current_app.autodiscover_tasks(apps, force=True)
+assert "killpusher.tasks.poll_killmails" in current_app.tasks
+"""
+    subprocess.run(
+        [sys.executable, "-c", worker], cwd=Path(__file__).resolve().parents[1], check=True
+    )
